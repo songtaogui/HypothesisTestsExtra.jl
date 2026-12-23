@@ -21,7 +21,7 @@ Perform parametric post-hoc pairwise comparisons (Multiple Comparison Procedures
 # Keyword Arguments
 - `method::Symbol`: The post-hoc algorithm to use. Defaults to `:tukey`. See the **Supported Methods** section below for details on each option.
 - `alpha::Float64`: The significance level (Type I error rate) for the hypothesis tests and confidence intervals. Defaults to `0.05`.
-- `alpha_levene::Float64`: The threshold used for the internal Levene's test. If the p-value of Levene's test is below this value, a warning is issued suggesting the data has unequal variances (heteroscedasticity) and recommending `:tamhane`. Defaults to `0.05`.
+- `alpha_levene::Float64`: The threshold used for the internal Levene's test. If the p-value of Levene's test is below this value and `method != :tamhane`, a warning recommends `:tamhane` for unequal variances (heteroscedasticity). No method is selected automatically. Defaults to `0.05`.
 - `cld::Bool`: If `true`, generates Compact Letter Display (CLD) codes. Groups sharing the same letter are not significantly different. Defaults to `false`.
 - `pairs`: An optional `Vector{Tuple{Int, Int}}` specifying a subset of group indices to compare (e.g., `[(1, 2), (1, 3)]`). If `nothing` (default), all possible pairwise combinations are tested.
 - `row_labels`: Optional vector of strings to label the groups in the output. If empty, defaults to "Group1", "Group2", etc.
@@ -76,7 +76,7 @@ function PostHocPar(groups::AbstractVector{<:AbstractVector{<:Real}};
     # Levene's Test
     levene_res = LeveneTest(groups...; statistic=mean)
     p_levene = pvalue(levene_res)
-    if p_levene < alpha_levene
+    if method != :tamhane && p_levene < alpha_levene
         @warn @sprintf("Levene's test: Unequal variances (p=%.4f). Consider using :tamhane.", p_levene)
     end
 

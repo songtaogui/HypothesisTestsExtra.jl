@@ -1,3 +1,4 @@
+using Logging
 @testset "Statistical regressions: BH and undefined values" begin
     @test HTE.adjust_pvalues([0.001,0.02,0.03],:bh) ≈ [0.003,0.03,0.03]
     adjusted = HTE.adjust_pvalues([0.01,NaN,0.04],:bh)
@@ -80,4 +81,12 @@ end
     @test cell_result.stats_matrix[1,1] == 0
     @test isinf(cell_result.stats_matrix[1,2])
     @test cell_result.pvals_matrix[1,1] == pvalue(FisherExactTest(0,5,4,1))
+end
+
+@testset "Variance warnings respect the selected method" begin
+    groups = [collect(1.0:20.0), 100 .* collect(1.0:20.0)]
+    result = @test_logs min_level=Logging.Warn PostHocPar(groups; method=:tamhane)
+    quiet = PostHocPar(groups; method=:tamhane, alpha_levene=0)
+    @test getproperty.(result.comparisons, :p_value) == getproperty.(quiet.comparisons, :p_value)
+    @test_logs (:warn, r"Unequal variances.*:tamhane") PostHocPar(groups; method=:tukey)
 end
