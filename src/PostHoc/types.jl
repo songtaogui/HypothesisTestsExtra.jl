@@ -17,9 +17,9 @@ Stores the statistical results of a single pairwise comparison between two group
 - `se::Float64`: Standard Error of the difference.
 - `statistic::Float64`: Test statistic (e.g., t-value or q-value).
 - `crit_val::Float64`: Critical value for the test statistic at the specified alpha.
-- `p_value::Float64`: Calculated p-value for the comparison.
-- `lower_ci::Float64`: Lower bound of the confidence interval.
-- `upper_ci::Float64`: Upper bound of the confidence interval.
+- `p_value::Float64`: Calculated p-value for the comparison; SNK/Duncan include step-down protection.
+- `lower_ci::Float64`: Lower bound, or NaN when an interval is unavailable (including SNK/Duncan).
+- `upper_ci::Float64`: Upper bound, or NaN when an interval is unavailable.
 - `rejected::Bool`: Boolean flag indicating if the null hypothesis was rejected (significant difference).
 - `note::String`: Additional annotations or warnings (e.g., "ns", "***").
 """
@@ -47,7 +47,7 @@ Container for the results of a post-hoc multiple comparison test.
 - `comparisons::Vector{PostHocComparison}`: A list of all pairwise comparisons performed.
 - `alpha::Float64`: The significance level used for the test (e.g., 0.05).
 - `use_cld::Bool`: Whether Compact Letter Display (CLD) was calculated.
-- `cld_letters::Dict{Int, String}`: Mapping of group indices to CLD letters (if applicable).
+- `cld_letters::Dict{Int, String}`: Mapping of group indices to space-separated CLD labels (if applicable).
 - `label_map::Dict{Int, String}`: Mapping of internal group indices back to original labels (e.g., "Control", "Treat").
 
 # Methods
@@ -179,11 +179,13 @@ function Base.show(io::IO, res::PostHocTestResult)
         cmp_data[i, 6]  = c.p_value
         cmp_data[i, 7]  = c.lower_ci
         cmp_data[i, 8]  = c.upper_ci
-        cmp_data[i, 9]  = c.rejected ? "*" : ""
+        cmp_data[i, 9]  = isnan(c.p_value) ? "NA" : c.rejected ? "*" : ""
         cmp_data[i, 10] = c.note
     end
 
-    all_labels = ["Contrast", "Diff", "Std.Err", "Stat", "Critical", "P-value", "Lower 95%", "Upper 95%", "Sig", "Note"]
+    confidence = round(100 * (1 - res.alpha); digits=6)
+    confidence = isinteger(confidence) ? string(Int(confidence)) : string(confidence)
+    all_labels = ["Contrast", "Diff", "Std.Err", "Stat", "Critical", "P-value", "Lower $(confidence)%", "Upper $(confidence)%", "Sig", "Note"]
 
     # Drop columns that are entirely NaN
     keep_cols = trues(size(cmp_data, 2))
@@ -214,7 +216,7 @@ function Base.show(io::IO, res::ContingencyCellTestResult)
     println(io, "Adjustment: :$(res.adjust_method) (alpha=$(res.alpha))")
     println(io, repeat("=", 40))
 
-    stat_name = (res.method == :asr) ? "Z" : "OR"
+    stat_name = (parse_method_adjustment(res.method)[1] == :asr) ? "Z" : "OR"
     rows, cols = size(res.observed)
 
     # Build matrix-style display without relying on DataFrames extension

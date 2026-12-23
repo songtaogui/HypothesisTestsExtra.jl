@@ -1,89 +1,45 @@
-# src/PostHoc/utils/cld_logic.jl
-
-# ==============================================================================
-# CLD (Compact Letter Display) Generator
-# ==============================================================================
-
-function generate_cld(means::Vector{Float64}, comparisons::Vector{PostHocComparison}, alpha::Float64)
-    if alpha <= 0 || alpha >= 1
-        error("Alpha must be between 0 and 1. Received: $alpha")
+function _cld_label(index::Int, uppercase::Bool)
+    base = uppercase ? 'A' : 'a'
+    label = ""
+    while index > 0
+        index, remainder = divrem(index - 1, 26)
+        label = string(Char(base + remainder), label)
     end
+    return label
+end
 
-    if alpha > 0.1
-        @warn "Alpha ($alpha) is unusually large (> 0.10). This increases the risk of Type I errors."
-    end
+function _absorb_cld_columns(columns)
+    unique!(columns)
+    return [column for column in columns if
+        !any(other -> length(other) > length(column) && issubset(column, other), columns)]
+end
 
-    k = length(means)
-    # Adjacency matrix: true means NO significant difference
-    adj = ones(Bool, k, k)
-    
-    for c in comparisons
-        if c.rejected
-            adj[c.group1, c.group2] = false
-            adj[c.group2, c.group1] = false
-        end
-    end
-    
-    # Bron-Kerbosch-like clique finding (simplified for this context)
-    sorted_indices = sortperm(means, rev=true)
-    temp_cliques = Vector{Vector{Int}}()
-    
-    for i in 1:k
-        current_root = sorted_indices[i]
-        clique = [current_root]
-        for j in (i+1):k
-            candidate = sorted_indices[j]
-            connects_all = true
-            for member in clique
-                if !adj[member, candidate]
-                    connects_all = false
-                    break
-                end
-            end
-            if connects_all
-                push!(clique, candidate)
+function generate_cld(means::Vector{Float64}, comparisons::Vector{PostHocComparison}, alpha::Real)
+    _check_level(alpha, "alpha")
+    group_count = length(means)
+    all(isfinite, means) || throw(ArgumentError("CLD ordering statistics must be finite"))
+    pairs = [(comparison.group1, comparison.group2) for comparison in comparisons]
+    _validate_pairs(pairs, group_count)
+    length(pairs) == group_count * (group_count - 1) ÷ 2 ||
+        throw(ArgumentError("CLD requires all pairwise comparisons; untested pairs are not nonsignificant"))
+    all(comparison -> isfinite(comparison.p_value), comparisons) ||
+        throw(ArgumentError("CLD is unavailable when any comparison has an undefined p-value"))
+    columns = [BitSet(1:group_count)]
+    for comparison in comparisons
+        comparison.rejected || continue
+        split_columns = BitSet[]
+        for column in columns
+            if comparison.group1 in column && comparison.group2 in column
+                push!(split_columns, setdiff(column, BitSet([comparison.group1])))
+                push!(split_columns, setdiff(column, BitSet([comparison.group2])))
+            else
+                push!(split_columns, column)
             end
         end
-        push!(temp_cliques, clique)
+        columns = _absorb_cld_columns(split_columns)
     end
-    
-    # Filter maximal cliques
-    sort!(temp_cliques, by=length, rev=true)
-    final_cliques = Vector{Vector{Int}}()
-    for c in temp_cliques
-        is_subset = false
-        for exist in final_cliques
-            if issubset(c, exist)
-                is_subset = true
-                break
-            end
-        end
-        if !is_subset
-            push!(final_cliques, c)
-        end
-    end
-    
-    sort!(final_cliques, by = c -> maximum(means[c]), rev=true)
-    
-    use_caps = alpha <= 0.01
-    base_char = use_caps ? 'A' : 'a'
-    
-    group_letters_map = Dict{Int, String}()
-    for i in 1:k
-        group_letters_map[i] = ""
-    end
-    
-    for (idx, clique) in enumerate(final_cliques)
-        # Handle cases with more than 26 groups
-        if idx > 26
-            letter = string(base_char) * string(idx) 
-        else
-            letter = string(Char(base_char + idx - 1))
-        end
-        
-        for group_idx in clique
-            group_letters_map[group_idx] *= letter
-        end
-    end
-    return group_letters_map
+    sort!(columns; by=column -> maximum(means[collect(column)]), rev=true)
+    labels = [_cld_label(index, alpha <= 0.01) for index in eachindex(columns)]
+    return Dict(group => join([labels[index] for index in eachindex(columns) if group in columns[index]], " ")
+        for group in 1:group_count)
 end

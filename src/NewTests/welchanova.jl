@@ -39,6 +39,7 @@ struct WelchANOVATest <: HypothesisTest
 end
 
 function WelchANOVATest(groups::AbstractVector{<:AbstractVector{<:Real}})
+    _validate_groups(groups; min_size=2)
     k = length(groups)
     if k < 2
         throw(ArgumentError("WelchANOVATest requires at least 2 groups"))
@@ -48,6 +49,8 @@ function WelchANOVATest(groups::AbstractVector{<:AbstractVector{<:Real}})
     Nᵢ = length.(groups)
     mᵢ = mean.(groups)
     vᵢ = var.(groups)
+    all(variance -> isfinite(variance) && variance > 0, vᵢ) ||
+        throw(ArgumentError("Welch ANOVA requires finite, positive variance in every group"))
     
     # Weights
     wᵢ = Nᵢ ./ vᵢ
@@ -118,7 +121,7 @@ function Base.show(io::IO, t::WelchANOVATest)
     println(io, "")
     println(io, "Test summary:")
     println(io, "    outcome with 95% confidence: ", pvalue(t) < 0.05 ? "reject h_0" : "fail to reject h_0")
-    println(io, "    two-sided p-value:           ", pvalue(t))
+    println(io, "    right-tail p-value:          ", pvalue(t))
     println(io, "")
     println(io, "Details:")
     HypothesisTests.show_params(io, t, "    ")

@@ -2,6 +2,7 @@
 
 
 function calculate_ranks(groups::AbstractVector{<:AbstractVector{<:Real}})
+    _validate_groups(groups)
     data_flat = Float64[]
     group_ids = Int[]
     for (i, g) in enumerate(groups)
@@ -35,13 +36,11 @@ function calculate_ranks(groups::AbstractVector{<:AbstractVector{<:Real}})
     sum_T = 0.0
     for t in values(counts)
         if t > 1
-            sum_T += (t^3 - t)
+            sum_T += (Float64(t)^3 - t)
         end
     end
-    tie_corr = 1.0 - sum_T / (N^3 - N)
-    if tie_corr == 0 
-        tie_corr = 1.0 
-    end
+    tie_corr = 1.0 - sum_T / (Float64(N)^3 - N)
+    tie_corr > 0 || throw(ArgumentError("rank comparisons require a nonconstant pooled response"))
 
     group_ranks = [Float64[] for _ in 1:length(groups)]
     for idx in 1:N

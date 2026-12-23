@@ -2,6 +2,24 @@
 
 `HypothesisTestsExtra.jl` provides seamless integration with `DataFrames.jl`. It extends `HypothesisTests.jl` by allowing users to pass `DataFrame` and `GroupedDataFrame` objects directly into test functions, automatically handling data cleaning (removing `missing`/`NaN`) and group extraction.
 
+## Important v0.4.0 semantics
+
+- Use `BinomialTest(df, :outcome, 0.8; success="Yes")` for labeled outcomes.
+  Bool and numeric 0/1 default to true/1. A single observed outcome is allowed.
+- Paired `SignTest` and `SignedRankTest` support `pair_col=:id`. IDs must be
+  unique within each group; only matched complete pairs are retained. Without
+  IDs, original within-group row positions define pairs and original lengths
+  must agree. Invalid measurements are removed **jointly**, never independently.
+- Nonmissing frequency weights must be finite nonnegative integers. NaN,
+  infinite, negative, and fractional frequencies are errors, not silently
+  truncated or discarded counts.
+- Set ordered category levels explicitly. For GroupedDataFrame trend methods,
+  explicitly control the group order. CA success is the second outcome level.
+- CLD requires a complete comparison family and finite p-values; partial
+  `pairs` selections can still be tested, but cannot be converted to CLD.
+
+See [the migration and validation guide](v0.4.0.md) for examples and limitations.
+
 
 ## Loading `DataFrame` / `GroupedDataFrame` Support (Extension-Based)
 

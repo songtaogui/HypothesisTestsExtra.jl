@@ -42,8 +42,10 @@ The `method` argument accepts the following symbols:
     Based on the F-distribution. It is designed to control FWER for *all possible* linear contrasts, not just pairwise comparisons. Consequently, it is extremely conservative for simple pairwise tests.
 *   `:snk`: **Student-Newman-Keuls**.
     A stepwise multiple range procedure. It adjusts the critical value based on the number of steps between means. It is less conservative than Tukey but does not strictly control FWER in the strong sense.
+    Requires equal group sizes. Reported p-values include enclosing-range protection; confidence interval fields are NaN.
 *   `:duncan`: **Duncan's New Multiple Range Test**.
     Similar to SNK but uses a more liberal protection level. It has higher power but a higher rate of Type I errors compared to SNK or Tukey.
+    Requires equal group sizes. P-values are on the input-alpha scale and include enclosing-range protection; confidence interval fields are NaN.
 
 **2. Unequal Variance Assumed (Heteroscedasticity):**
 *   `:tamhane`: **Tamhane's T2**.
@@ -64,7 +66,9 @@ function PostHocPar(groups::AbstractVector{<:AbstractVector{<:Real}};
                     cld=false,
                     pairs::Union{Nothing, Vector{Tuple{Int, Int}}} = nothing,
                     row_labels::AbstractVector{<:AbstractString}=String[])
-    
+    _validate_groups(groups; min_size=2)
+    _check_level(alpha, "alpha")
+    isfinite(alpha_levene) && 0 <= alpha_levene <= 1 || throw(ArgumentError("alpha_levene must be in [0, 1]"))
     if !haskey(METHOD_DISPATCH, method)
         error("Unknown method :$method. Supported: $(keys(METHOD_DISPATCH))")
     end
@@ -79,6 +83,7 @@ function PostHocPar(groups::AbstractVector{<:AbstractVector{<:Real}};
     # Basic Stats
     k = length(groups)
     if isempty(row_labels) row_labels = ["Group$i" for i in 1:k] end
+    _validate_labels(row_labels, k)
     
     means = mean.(groups)
     vars = var.(groups)
@@ -87,6 +92,11 @@ function PostHocPar(groups::AbstractVector{<:AbstractVector{<:Real}};
     df_resid = sum(ns) - k
     ss_resid = sum([(ns[i]-1)*vars[i] for i in 1:k])
     mse = ss_resid / df_resid
+    isfinite(mse) && mse > 0 || throw(ArgumentError("pooled residual variance must be finite and positive"))
+    if method == :tamhane
+        all(variance -> isfinite(variance) && variance > 0, vars) ||
+            throw(ArgumentError("Tamhane requires positive variance in every group"))
+    end
     
     target_pairs = Vector{Tuple{Int, Int}}()
     if isnothing(pairs)
@@ -97,6 +107,7 @@ function PostHocPar(groups::AbstractVector{<:AbstractVector{<:Real}};
         target_pairs = pairs
     end
 
+    _validate_pairs(target_pairs, k)
     data = StatData(k, means, vars, ns, mse, df_resid, alpha, target_pairs)
     comparisons = METHOD_DISPATCH[method](data)
     
@@ -144,7 +155,7 @@ Dunn's test approximates the distribution of the difference in mean ranks using 
 *   `:dunn_bonferroni` (Default): **Dunn's Test with Bonferroni Correction**.
     Adjusts p-values by multiplying by the number of tests. Strict FWER control, conservative.
 *   `:dunn_sidak`: **Dunn's Test with Sidak Correction**.
-    Adjusts p-values using `1 - (1 - p)^m`. Slightly more powerful than Bonferroni while maintaining FWER control.
+    Adjusts p-values using `1 - (1 - p)^m`. Its validity depends on the joint distribution of the comparisons; Bonferroni does not require independence for the multiplicity bound.
 
 **2. Nemenyi Test (Studentized Range based):**
 *   `:nemenyi`: **Nemenyi Test**.
@@ -171,13 +182,14 @@ function PostHocNonPar(groups::AbstractVector{<:AbstractVector{<:Real}};
                         cld=false,
                         pairs::Union{Nothing, Vector{Tuple{Int, Int}}} = nothing,
                         row_labels::AbstractVector{<:AbstractString}=String[])
-    
+    _check_level(alpha, "alpha")
     ranked_groups, tie_corr, N = calculate_ranks(groups)
     k = length(groups)
     mean_ranks = mean.(ranked_groups)
     ns = length.(groups)
     
     if isempty(row_labels) row_labels = ["Group$i" for i in 1:k] end
+    _validate_labels(row_labels, k)
 
     target_pairs = Vector{Tuple{Int, Int}}()
     if isnothing(pairs)
@@ -188,6 +200,7 @@ function PostHocNonPar(groups::AbstractVector{<:AbstractVector{<:Real}};
         target_pairs = pairs
     end
     
+    _validate_pairs(target_pairs, k)
     data = KWStatData(k, N, mean_ranks, ns, tie_corr, alpha, target_pairs)
     comparisons = PostHocComparison[]
     
@@ -222,7 +235,7 @@ PostHocNonPar(groups::AbstractVector{<:Real}...; kwargs...) = PostHocNonPar([gro
 
 
 """
-    PostHocContingencyCell(table::AbstractMatrix{<:Integer}; method=:asr, adjustment=:bonferroni, alpha=0.05, row_labels=[], col_labels=[])
+    PostHocContingencyCell(table::AbstractMatrix{<:Integer}; method=:asr, alpha=0.05, row_labels=[], col_labels=[])
 
 Perform cell-level post-hoc analysis on a contingency table to identify specific cells that contribute significantly to the overall association.
 
@@ -280,7 +293,8 @@ function PostHocContingencyCell(table::AbstractMatrix{<:Integer};
     alpha::Float64=0.05,
     row_labels::AbstractVector{<:AbstractString}=String[],
     col_labels::AbstractVector{<:AbstractString}=String[])
-
+    _validate_table(table)
+    _check_level(alpha, "alpha")
     rows, cols = size(table)
 
     row_labels = _get_auto_labels(table, 1, row_labels, "R")
@@ -297,7 +311,7 @@ function PostHocContingencyCell(table::AbstractMatrix{<:Integer};
 
     if base_method == :asr
         for i in 1:rows, j in 1:cols
-            expected = (row_sums[i] * col_sums[j]) / total
+            expected = Float64(row_sums[i]) * (col_sums[j] / total)
             obs = table[i, j]
             r_prop = row_sums[i] / total
             c_prop = col_sums[j] / total
@@ -320,11 +334,7 @@ function PostHocContingencyCell(table::AbstractMatrix{<:Integer};
             ft = FisherExactTest(a, b, c, d)
             pvals_mat[i, j] = pvalue(ft)
 
-            safe_b = (b == 0) ? 0.5 : b
-            safe_c = (c == 0) ? 0.5 : c
-            safe_a = (a == 0) ? 0.5 : a
-            safe_d = (d == 0) ? 0.5 : d
-            stats_mat[i, j] = (safe_a * safe_d) / (safe_b * safe_c)
+            stats_mat[i, j] = (Float64(a) * d) / (Float64(b) * c)
         end
     else
         error("Unknown cell method base :$base_method. Supported bases: :asr, :fisher")
@@ -343,7 +353,7 @@ end
 
 
 """
-    PostHocContingencyRow(table::AbstractMatrix{<:Integer}; method=:chisq, adjustment=:bonferroni, cld=false, alpha=0.05, pairs=nothing, row_labels=[])
+    PostHocContingencyRow(table::AbstractMatrix{<:Integer}; method=:chisq, cld=false, alpha=0.05, pairs=nothing, row_labels=[], n_sim=100_000, rng=Random.default_rng())
 
 Perform pairwise comparisons between rows of a contingency table to identify which groups differ significantly in their distribution across columns.
 
@@ -360,7 +370,9 @@ Perform pairwise comparisons between rows of a contingency table to identify whi
             `:chisq_bonferroni` means Chi-square test with Bonferroni correction.
             `:fisher_bh` and `:fisher_fdr` are the same, means FDR P-value correction.
 - `alpha::Float64`: Significance level. Defaults to `0.05`.
-- `cld::Bool`: If `true`, generates Compact Letter Display codes based on the proportion of the first column. Defaults to `false`.
+- `cld::Bool`: If `true`, generates Compact Letter Display codes based on the proportion of the first column. Requires all pairwise comparisons and finite p-values. Defaults to `false`.
+- `n_sim::Int`: Independent Monte Carlo draws per Fisher RxC comparison, default 100,000.
+- `rng::AbstractRNG`: Random generator used by Fisher RxC comparisons.
 - `pairs`: An optional `Vector{Tuple{Int, Int}}` specifying a subset of row indices to compare (e.g., `[(1, 2), (1, 3)]`). If `nothing` (default), all possible pairwise combinations are tested.
 - `row_labels`: Optional vector of strings to label the rows in the output.
 
@@ -408,8 +420,13 @@ function PostHocContingencyRow(table::AbstractMatrix{<:Integer};
     cld::Bool=false,
     alpha::Float64=0.05,
     pairs::Union{Nothing,Vector{Tuple{Int,Int}}}=nothing,
-    row_labels::AbstractVector{<:AbstractString}=String[])
+    row_labels::AbstractVector{<:AbstractString}=String[],
+    n_sim::Int=100_000,
+    rng::AbstractRNG=Random.default_rng())
 
+    _validate_table(table)
+    _check_level(alpha, "alpha")
+    n_sim > 0 || throw(ArgumentError("n_sim must be positive"))
     base_method, adjustment = parse_method_adjustment(method)
 
     if !haskey(CONTINGENCY_METHOD_DISPATCH, base_method)
@@ -429,9 +446,11 @@ function PostHocContingencyRow(table::AbstractMatrix{<:Integer};
         target_pairs = pairs
     end
 
+    _validate_pairs(target_pairs, rows)
     data = ContingencyData(table, target_pairs, alpha)
 
-    raw_results = CONTINGENCY_METHOD_DISPATCH[base_method](data)
+    raw_results = base_method == :fisher ? _run_fisher_row(data; n_sim=n_sim, rng=rng) :
+        CONTINGENCY_METHOD_DISPATCH[base_method](data)
 
     raw_pvals = [r.pval for r in raw_results]
     adj_pvals = adjust_pvalues(raw_pvals, adjustment)

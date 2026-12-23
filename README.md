@@ -1,5 +1,17 @@
 # HypothesisTestsExtra.jl
 
+## v0.4.0 — statistical correctness update
+
+This release corrects Fisher RxC sampling, grouped trend tests, tied-data
+variance overflow, confidence intervals, paired missing-value handling, CLD,
+step-down reporting, and NaN propagation in multiple-testing adjustments.
+Analyses using affected v0.3.0 methods should be recomputed.
+
+Julia **1.12 or later** is required. Labeled binomial outcomes now require
+`success=...`; SNK/Duncan require balanced groups and do not return confidence
+intervals. See [the changelog](CHANGELOG.md) and the
+[v0.4.0 validation and migration guide](docs/src/man/v0.4.0.md).
+
 ---
 
 <!-- Documentation & Status -->

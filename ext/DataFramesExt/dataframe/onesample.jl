@@ -56,23 +56,21 @@ end
     HypothesisTests.BinomialTest(df::DataFrame, data_col::Symbol, p::Real=0.5)
 
 Exact binomial test for a binary column against success probability `p`.
-Type requirements: `data_col` (Binary, exactly 2 levels).
-Non-`Bool` binary values are coerced to boolean internally.
+At most two observed levels are allowed. Bool and numeric 0/1 data default
+to success=true/1. Other labels require an explicit `success` keyword, e.g.
+`BinomialTest(df, :outcome, 0.8; success="Yes")`. One observed outcome is valid.
 """
-function HypothesisTests.BinomialTest(df::DataFrame, data_col::Symbol, p::Real = 0.5)
-    _validate_columns(df, data_col => :binary)
+function HypothesisTests.BinomialTest(df::DataFrame, data_col::Symbol, p::Real = 0.5; success=nothing)
     data = _get_clean_data(df[:, data_col])
-
-    booldata =
-        if eltype(data) <: Bool
-            data
-        else
-            try
-                Bool.(data)
-            catch
-                data .== unique(data)[1]
-            end
-        end
-
-    return HypothesisTests.BinomialTest(booldata, p)
+    observed = unique(data)
+    _assert_requirement(1 <= length(observed) <= 2, "BinomialTest requires nonempty data with at most two observed levels.")
+    _assert_requirement(isfinite(p) && 0 <= p <= 1, "Null success probability must be in [0, 1].")
+    if isnothing(success)
+        _assert_requirement(all(value -> value isa Real && value in (0, 1), data), "Specify success explicitly for labeled binary data.")
+        success = 1
+    else
+        _assert_requirement(_is_valid_value(success), "success must be nonmissing and finite.")
+        _assert_requirement(length(observed) == 1 || success in observed, "success must identify an observed level when two levels are present.")
+    end
+    return HypothesisTests.BinomialTest(data .== success, p)
 end

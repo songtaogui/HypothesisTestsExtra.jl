@@ -54,7 +54,7 @@ function _run_sidak(d::StatData)
     num_tests = length(d.pairs)
     
     dist = TDist(d.df_resid)
-    adj_alpha = 1.0 - (1.0 - d.alpha)^(1/num_tests)
+    adj_alpha = -expm1(log1p(-d.alpha) / num_tests)
     crit = quantile(dist, 1 - adj_alpha/2)
     
     for (i, j) in _iter_pairs(d)
@@ -62,7 +62,7 @@ function _run_sidak(d::StatData)
         se = sqrt(d.mse * (1/d.ns[i] + 1/d.ns[j]))
         stat = abs(diff) / se
         raw_pval = 2 * ccdf(dist, stat)
-        pval = 1.0 - (1.0 - raw_pval)^num_tests
+        pval = -expm1(num_tests * log1p(-raw_pval))
         margin = crit * se
         push!(comparisons, PostHocComparison(i, j, diff, se, stat, crit, pval, diff-margin, diff+margin, pval < d.alpha, "m=$num_tests"))
     end
@@ -95,7 +95,7 @@ function _run_tukey(d::StatData)
         diff = d.means[i] - d.means[j]
         se = sqrt(d.mse * (1/d.ns[i] + 1/d.ns[j]))
         q_stat = abs(diff) / (se / sqrt(2))
-        pval = 1.0 - Rmath.ptukey(q_stat, d.k, d.df_resid, 1)
+        pval = Rmath.ptukey(q_stat, d.k, d.df_resid, 1, false)
         margin = (q_crit / sqrt(2)) * se
         push!(comparisons, PostHocComparison(i, j, diff, se, q_stat, q_crit, pval, diff-margin, diff+margin, pval < d.alpha, ""))
     end
@@ -106,7 +106,7 @@ end
 function _run_tamhane(d::StatData)
     comparisons = PostHocComparison[]
     num_tests = length(d.pairs)
-    adj_alpha = 1.0 - (1.0 - d.alpha)^(1/num_tests)
+    adj_alpha = -expm1(log1p(-d.alpha) / num_tests)
     
     for (i, j) in _iter_pairs(d)
         diff = d.means[i] - d.means[j]
@@ -118,7 +118,7 @@ function _run_tamhane(d::StatData)
         crit = quantile(dist, 1 - adj_alpha/2)
         stat = abs(diff) / se
         raw_pval = 2 * ccdf(dist, stat)
-        pval = 1.0 - (1.0 - raw_pval)^num_tests
+        pval = -expm1(num_tests * log1p(-raw_pval))
         margin = crit * se
         push!(comparisons, PostHocComparison(i, j, diff, se, stat, crit, pval, diff-margin, diff+margin, pval < d.alpha, "Welch+Sidak"))
     end
@@ -129,10 +129,10 @@ end
 function _run_stepwise(d::StatData, type::Symbol)
     comparisons = PostHocComparison[]
     sorted_idx = sortperm(d.means) 
-    n_harmonic = d.k / sum(1 ./ d.ns)
-    se_stepwise = sqrt(d.mse / n_harmonic) 
+    all(==(first(d.ns)), d.ns) || throw(ArgumentError("SNK and Duncan require balanced groups; use Tukey or Tamhane for unequal sample sizes"))
+    se_stepwise = sqrt(d.mse / first(d.ns))
     
-    sig_map = Dict{Tuple{Int, Int}, Bool}()
+    adjusted_pvalues = Dict{Tuple{Int, Int}, Float64}()
     all_comps = PostHocComparison[]
     
     for p in d.k:-1:2
@@ -150,35 +150,32 @@ function _run_stepwise(d::StatData, type::Symbol)
             if type == :snk
                 q_crit = Rmath.qtukey(1.0 - d.alpha, p, d.df_resid, 1)
             else # :duncan
-                alpha_p = 1.0 - (1.0 - d.alpha)^(p - 1)
+                alpha_p = -expm1((p - 1) * log1p(-d.alpha))
                 q_crit = Rmath.qtukey(1.0 - alpha_p, p, d.df_resid, 1)
             end
             
-            is_sig_calc = q_stat > q_crit
-            
-            # Protection logic
-            is_protected = false
+            local_pvalue = Rmath.ptukey(q_stat, p, d.df_resid, 1, false)
+            if type == :duncan
+                local_pvalue = -expm1(log1p(-local_pvalue) / (p - 1))
+            end
+            pval = local_pvalue
             if p < d.k
-                if j < d.k && haskey(sig_map, (i, j+1)) && !sig_map[(i, j+1)]
-                    is_protected = true
+                if j < d.k
+                    pval = max(pval, adjusted_pvalues[(i, j+1)])
                 end
-                if i > 1 && haskey(sig_map, (i-1, j)) && !sig_map[(i-1, j)]
-                    is_protected = true
+                if i > 1
+                    pval = max(pval, adjusted_pvalues[(i-1, j)])
                 end
             end
-            
-            final_sig = is_sig_calc && !is_protected
-            sig_map[(i, j)] = final_sig
-            
-            pval = 1.0 - Rmath.ptukey(q_stat, p, d.df_resid, 1)
-            margin = (q_crit / sqrt(2)) * real_se
+            final_sig = pval < d.alpha
+            adjusted_pvalues[(i, j)] = pval
             
             g1, g2 = idx_low < idx_high ? (idx_low, idx_high) : (idx_high, idx_low)
             d_val = d.means[g1] - d.means[g2]
             
             push!(all_comps, PostHocComparison(
                 g1, g2, d_val, real_se, q_stat, q_crit, pval, 
-                d_val - margin, d_val + margin, final_sig, "Span=$p"
+                NaN, NaN, final_sig, "Span=$p; step-down p-value; local critical; CI unavailable"
             ))
         end
     end

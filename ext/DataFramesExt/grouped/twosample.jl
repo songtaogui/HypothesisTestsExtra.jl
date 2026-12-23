@@ -30,12 +30,14 @@ end
     HypothesisTests.SignTest(gd::GroupedDataFrame, data_col::Symbol, median::Real=0)
 
 Paired sign test using group difference (`x - y`) from a `GroupedDataFrame`.
+Use `pair_col=:id` to align unique IDs, or omit it for positional pairing.
+Incomplete pairs are removed jointly after alignment.
 Type requirements: `data_col` (Numeric).
 `gd` must contain exactly 2 groups.
 """
-function HypothesisTests.SignTest(gd::GroupedDataFrame, data_col::Symbol, median::Real = 0)
+function HypothesisTests.SignTest(gd::GroupedDataFrame, data_col::Symbol, median::Real = 0; pair_col::Union{Nothing,Symbol}=nothing)
     _validate_columns(parent(gd), data_col => :numeric)
-    x, y = _extract_two_groups(gd, data_col)
+    x, y = _extract_paired_groups(gd, data_col; pair_col=pair_col)
     return HypothesisTests.SignTest(x - y, median)
 end
 
@@ -43,12 +45,14 @@ end
     HypothesisTests.SignedRankTest(gd::GroupedDataFrame, data_col::Symbol)
 
 Paired Wilcoxon signed-rank test from a `GroupedDataFrame`.
+Use `pair_col=:id` to align unique IDs, or omit it for positional pairing.
+Incomplete pairs are removed jointly after alignment.
 Type requirements: `data_col` (Numeric).
 `gd` must contain exactly 2 groups.
 """
-function HypothesisTests.SignedRankTest(gd::GroupedDataFrame, data_col::Symbol)
+function HypothesisTests.SignedRankTest(gd::GroupedDataFrame, data_col::Symbol; pair_col::Union{Nothing,Symbol}=nothing)
     _validate_columns(parent(gd), data_col => :numeric)
-    x, y = _extract_two_groups(gd, data_col)
+    x, y = _extract_paired_groups(gd, data_col; pair_col=pair_col)
     return HypothesisTests.SignedRankTest(x, y)
 end
 

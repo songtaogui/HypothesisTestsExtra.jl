@@ -26,10 +26,12 @@ function DataFrames.DataFrame(res::PostHocTestResult)
         p_values[i] = c.p_value
         lower_cis[i] = c.lower_ci
         upper_cis[i] = c.upper_ci
-        sigs[i] = c.rejected ? "*" : ""
+        sigs[i] = isnan(c.p_value) ? "NA" : c.rejected ? "*" : ""
         notes[i] = c.note
     end
 
+    confidence = round(100 * (1 - res.alpha); digits=6)
+    confidence = isinteger(confidence) ? string(Int(confidence)) : string(confidence)
     return DataFrame(
         "Contrast"    => contrasts,
         "Diff"        => diffs,
@@ -37,8 +39,8 @@ function DataFrames.DataFrame(res::PostHocTestResult)
         "Stat"        => stats,
         "Critical"    => crits,
         "P-value"     => p_values,
-        "Lower 95%"   => lower_cis,
-        "Upper 95%"   => upper_cis,
+        "Lower $(confidence)%" => lower_cis,
+        "Upper $(confidence)%" => upper_cis,
         "Sig"         => sigs,
         "Note"        => notes
     )
@@ -70,7 +72,7 @@ function DataFrames.DataFrame(res::ContingencyCellTestResult)
         end
     end
 
-    stat_col_name = (res.method == :asr) ? "ASR (Z)" : "OddsRatio"
+    stat_col_name = (HypothesisTestsExtra.parse_method_adjustment(res.method)[1] == :asr) ? "ASR (Z)" : "OddsRatio"
 
     return DataFrame(
         "Row"           => r_labels,

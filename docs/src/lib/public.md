@@ -14,6 +14,8 @@ Tests for independence in tables larger than 2x2.
 FisherExactTestRxC
 FisherMCSummary
 mc_result
+confint(::FisherMCSummary)
+confint(::FisherExactTestRxC)
 ```
 
 ### Trend and Association Tests

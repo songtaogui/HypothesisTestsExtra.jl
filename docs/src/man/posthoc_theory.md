@@ -26,6 +26,14 @@ Used when data is continuous and approximately normally distributed. These tests
 | **:duncan** | Equal | Low | Duncan's New Multiple Range Test. Higher power than SNK but higher false positive risk. |
 | **:tamhane** | **Unequal** | Balanced | **Use if Levene's test is significant.** Based on Welch's t-test with Sidak-like p-value adjustment. |
 
+In v0.4.0, SNK/Duncan require **equal group sizes**. Their reported p-values
+include enclosing-range protection and, for Duncan, conversion to the input
+alpha scale. The critical value remains local to the span. Confidence interval
+fields are NaN because local range intervals are not valid simultaneous
+intervals for the complete step-down procedure. These changes do not provide
+strong FWER control for SNK/Duncan. Prefer methods appropriate to the design
+and prespecified hypotheses rather than selecting them solely by Levene's test.
+
 ---
 
 ## 2. Non-Parametric Post-Hoc Tests
@@ -45,6 +53,10 @@ Used for ordinal data or when normality is violated. These tests operate on the 
 
 ## 3. Contingency Table Post-Hoc
 Designed for categorical data after a significant Pearson's Chi-Square test.
+
+The bare defaults `method=:chisq` and `method=:asr` are **unadjusted**.
+Request `:chisq_bonferroni`, `:asr_bonferroni`, or another supported suffix
+explicitly; there is no separate `adjustment` keyword on these entry points.
 
 ### A. Row-wise Comparison (`PostHocContingencyRow`)
 Compares the distribution of columns between pairs of rows (groups). 
@@ -68,10 +80,21 @@ Identifies which specific cells (intersections) are significant drivers of the a
              `:asr_bh` and `:asr_fdr` are the same, means FDR P-value correction.
 - **P-Value Adjustments**: Supports `:bonferroni`, `:bh` (Benjamini-Hochberg for FDR), and `:none`.
 
+Fisher row comparisons accept `n_sim` and `rng` for independent fixed-margin
+simulation. Undefined comparisons remain NaN through BH adjustment; they still
+count toward the original family size and display `NA`, not nonsignificance.
+The usual dependence assumptions of the chosen multiplicity procedure still
+apply; BH is not a blanket guarantee under arbitrary dependence.
+
 ---
 
 ## 4. Compact Letter Display (CLD)
 The `cld=true` argument simplifies complex pairwise results. Groups assigned the **same letter** are **not** significantly different.
+
+All pairwise comparisons and finite p-values are required. Insert-and-absorb
+construction ensures that every nonsignificant pair shares a label and no
+significant pair does. Labels are separated by spaces, including labels beyond
+`z`. Shared labels mean failure to reject, not proof of equivalence.
 
 ### Example: Non-Parametric with CLD
 ```julia
@@ -93,7 +116,7 @@ println(df_letters)
 
 **Interpretation of Output:**
 - If "Control" is `b` and "High_Dose" is `a`, they are significantly different.
-- If "Low_Dose" is `ab`, it is not significantly different from either "Control" or "High_Dose".
+- If "Low_Dose" is `a b`, it is not significantly different from either "Control" or "High_Dose".
 
 ---
 
@@ -120,6 +143,4 @@ using DataFrames, CategoricalArrays
 full_table = DataFrame(result)      # Detailed pairwise statistics
 cld_table = GroupTestToDataframe(result) # Only group labels and letters
 ```
-
-
 

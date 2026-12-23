@@ -33,8 +33,8 @@
     end
 
     @testset "adjust_pvalues" begin
-        randP = randn(5)
+        randP = rand(5)
         @test HypothesisTestsExtra.adjust_pvalues(randP, :none) == randP
-        @test_throws ErrorException HypothesisTestsExtra.adjust_pvalues(randP, :abc)
+        @test_throws ArgumentError HypothesisTestsExtra.adjust_pvalues(randP, :abc)
     end
 end

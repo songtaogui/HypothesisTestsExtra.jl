@@ -34,4 +34,8 @@ Random.seed!(1234)
     include("ext_categorical/test_df_trends.jl")
     include("ext_categorical/test_gdf_trends.jl")
     include("ext_categorical/test_categorical_typesafety.jl")
+
+    include("core/test_statistical_regressions.jl")
+    include("core/test_posthoc_regressions.jl")
+    include("ext_df/test_statistical_regressions.jl")
 end

@@ -46,7 +46,7 @@ end
 Runs pairwise Fisher's Exact tests. Uses the `FisherExactTestRxC` smart constructor
 to automatically select between the exact 2x2 test and the Monte Carlo simulation for RxC tables.
 """
-function _run_fisher_row(d::ContingencyData)
+function _run_fisher_row(d::ContingencyData; n_sim::Int=100_000, rng::AbstractRNG=Random.default_rng())
     results = RawComparisonResult[]
 
     for (r1, r2) in d.pairs
@@ -66,7 +66,7 @@ function _run_fisher_row(d::ContingencyData)
             note = "Degenerate"
         else
             ft = FisherExactTestRxC(clean_sub)
-            p_val = pvalue(ft)
+            p_val = pvalue(ft; n_sim=n_sim, rng=rng)
 
             if isnothing(ft.exact2x2)
                 stat_val = ft.log_denom_obs

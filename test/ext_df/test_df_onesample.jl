@@ -11,5 +11,5 @@
     df_bin_bool = DataFrame(x = rand([true, false], 40))
     df_bin_str = DataFrame(x = rand(["a", "b"], 40))
     @test BinomialTest(df_bin_bool, :x) isa BinomialTest
-    @test BinomialTest(df_bin_str, :x) isa BinomialTest
+    @test BinomialTest(df_bin_str, :x; success="b") isa BinomialTest
 end

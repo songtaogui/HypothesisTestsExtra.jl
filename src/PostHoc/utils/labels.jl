@@ -20,7 +20,8 @@ Resolution Priority:
 function _get_auto_labels(table::AbstractMatrix, dim::Int, manual_labels::AbstractVector{<:AbstractString}, prefix::String)
     # 1. Use manual labels if provided and valid
     if !isempty(manual_labels)
-        return manual_labels
+        _validate_labels(manual_labels, size(table, dim))
+        return String.(manual_labels)
     end
 
     # 2. Try to extract names (Support for NamedArrays.jl and similar structures)

@@ -26,6 +26,7 @@ import HypothesisTests: pvalue
 # ==============================================================================
 # Include source files
 # ==============================================================================
+include("validation.jl")
 include("NewTests/welchanova.jl")
 include("NewTests/fisherrxc.jl")
 include("NewTests/trends.jl")

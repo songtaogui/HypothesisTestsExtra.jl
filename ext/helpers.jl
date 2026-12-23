@@ -1,4 +1,4 @@
-@inline _is_valid_value(x) = !ismissing(x) && !isnothing(x) && (!(x isa Number) || !isnan(x))
+@inline _is_valid_value(x) = !ismissing(x) && !isnothing(x) && (!(x isa Number) || isfinite(x))
 
 _get_clean_data(col) = [x for x in col if _is_valid_value(x)]
 
@@ -21,10 +21,11 @@ Requires finite, non-negative, integer-valued number.
 Throws ArgumentError otherwise.
 """
 function _to_count_int(x, colname::Symbol)
-    _assert_requirement(x isa Number, "Column :$colname must contain numeric frequency values.")
+    _assert_requirement(x isa Real, "Column :$colname must contain real frequency values.")
     _assert_requirement(isfinite(x), "Column :$colname contains non-finite frequency value: $x")
     _assert_requirement(x >= 0, "Column :$colname contains negative frequency value: $x")
     _assert_requirement(isinteger(x), "Column :$colname contains non-integer frequency value: $x")
+    _assert_requirement(x <= typemax(Int), "Column :$colname contains a frequency that does not fit in Int.")
     return Int(x)
 end
 
@@ -123,7 +124,48 @@ function _extract_two_groups(args...; kwargs...)
     return groups[1], groups[2]
 end
 
+function _paired_vectors(first_frame, second_frame, data_col; pair_col=nothing)
+    if isnothing(pair_col)
+        _assert_requirement(nrow(first_frame) == nrow(second_frame), "Positional pairing requires equal original group sizes; supply pair_col to align IDs.")
+        first_values = first_frame[!, data_col]
+        second_values = second_frame[!, data_col]
+    else
+        first_ids = first_frame[!, pair_col]
+        second_ids = second_frame[!, pair_col]
+        _assert_requirement(all(_is_valid_value, first_ids) && all(_is_valid_value, second_ids), "Pair IDs must be nonmissing and finite.")
+        _assert_requirement(allunique(first_ids) && allunique(second_ids), "Pair IDs must be unique within each group.")
+        second_lookup = Dict(identifier => index for (index, identifier) in enumerate(second_ids))
+        first_indices = findall(identifier -> haskey(second_lookup, identifier), first_ids)
+        second_indices = [second_lookup[first_ids[index]] for index in first_indices]
+        first_values = first_frame[first_indices, data_col]
+        second_values = second_frame[second_indices, data_col]
+    end
+    keep = _is_valid_value.(first_values) .& _is_valid_value.(second_values)
+    _assert_requirement(any(keep), "No complete pairs remain after alignment and joint cleaning.")
+    return Float64.(first_values[keep]), Float64.(second_values[keep])
+end
+
+function _extract_paired_groups(df::DataFrame, group_col::Symbol, data_col::Symbol; pair_col=nothing)
+    labels = unique(_get_clean_data(df[!, group_col]))
+    _assert_requirement(length(labels) == 2, "Paired tests require exactly two groups.")
+    ordered_labels = filter(label -> label in labels, _get_levels(df[!, group_col]))
+    first_frame = df[isequal.(df[!, group_col], ordered_labels[1]), :]
+    second_frame = df[isequal.(df[!, group_col], ordered_labels[2]), :]
+    return _paired_vectors(first_frame, second_frame, data_col; pair_col=pair_col)
+end
+
+function _extract_paired_groups(gd::GroupedDataFrame, data_col::Symbol; pair_col=nothing)
+    _assert_requirement(length(gd) == 2, "Paired tests require exactly two groups.")
+    return _paired_vectors(gd[1], gd[2], data_col; pair_col=pair_col)
+end
+
 function _pivot_freq_table(df::DataFrame, row_col::Symbol, col_col::Symbol, freq_col::Union{Symbol, Nothing}=nothing)
+    if !isnothing(freq_col)
+        for count in df[!, freq_col]
+            (ismissing(count) || isnothing(count)) && continue
+            _to_count_int(count, freq_col)
+        end
+    end
     cols_to_clean = isnothing(freq_col) ? [row_col, col_col] : [row_col, col_col, freq_col]
     df_clean = _get_clean_df(df, cols_to_clean)
 
@@ -148,10 +190,11 @@ function _pivot_freq_table(df::DataFrame, row_col::Symbol, col_col::Symbol, freq
         for row in eachrow(df_clean)
             i = r_map[row[row_col]]
             j = c_map[row[col_col]]
-            tbl[i, j] += Int(row[freq_col])
+            tbl[i, j] = Base.Checked.checked_add(tbl[i, j], _to_count_int(row[freq_col], freq_col))
         end
     end
 
+    sum(big, tbl) <= typemax(Int) || throw(ArgumentError("total frequency must fit in Int"))
     return tbl, r_labels, c_labels
 end
 
@@ -173,15 +216,20 @@ function _pivot_freq_table(gd::GroupedDataFrame, col_col::Symbol, freq_col::Unio
                 end
             end
         else
+            for count in subdf[!, freq_col]
+                (ismissing(count) || isnothing(count)) && continue
+                _to_count_int(count, freq_col)
+            end
             sub_clean = _get_clean_df(subdf, [col_col, freq_col])
             for row in eachrow(sub_clean)
                 val = row[col_col]
                 if haskey(c_map, val)
-                    data_mat[i, c_map[val]] += Int(row[freq_col])
+                    data_mat[i, c_map[val]] = Base.Checked.checked_add(data_mat[i, c_map[val]], _to_count_int(row[freq_col], freq_col))
                 end
             end
         end
     end
 
+    sum(big, data_mat) <= typemax(Int) || throw(ArgumentError("total frequency must fit in Int"))
     return data_mat, r_labels, c_labels
 end

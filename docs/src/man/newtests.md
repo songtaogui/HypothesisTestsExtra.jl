@@ -35,7 +35,7 @@ The standard `FisherExactTest` is typically limited to $2 \times 2$ contingency 
 
 ### Principles
 1.  **2x2 Tables**: Dispatches to the exact hypergeometric method.
-2.  **RxC Tables**: Uses a **Monte Carlo (MC)** simulation strategy. Since calculating all possible permutations for large tables is computationally prohibitive, this method estimates the p-value by sampling random tables with the same marginal totals.
+2.  **RxC Tables**: Uses independent conditional-hypergeometric draws with the observed margins. Feasible tables are not equiprobable: their probabilities are proportional to the reciprocal product of cell factorials. Probability-ordered extremeness defines the two-sided test.
 
 ### Usage
 ```julia
@@ -46,6 +46,12 @@ test = FisherExactTestRxC(tbl)
 # Specify number of simulations for higher precision
 p_val = pvalue(test; n_sim=100_000)
 ```
+
+Use `mc_result(test; n_sim=100_000, rng=Random.Xoshiro(42))` to obtain a reusable
+summary. `pvalue(summary)` applies add-one smoothing; `confint(summary)` is a
+Clopper–Pearson interval for simulation error, not an effect size. Calling the
+two methods separately on the test runs two independent simulations. The legacy
+`burnin` and `thin` keywords are deprecated and ignored in v0.4.0.
 
 ---
 
@@ -79,6 +85,14 @@ CochranArmitageTest(df, :dose, :outcome; scores=:equidistant)
 CochranArmitageTest(df, :dose, :outcome, :freq_col)
 ```
 
+DataFrame methods use the second outcome level as success. Explicitly set the
+categorical level order and, for GroupedDataFrame inputs, the group order.
+`confint(test)` estimates the weighted linear-probability slope, using separate
+within-group binomial variance estimates. It does not reuse the pooled null
+standard error and is not a logistic-regression coefficient interval. It is
+asymptotic and requires at least two observations in each group and positive
+estimated slope variance.
+
 ---
 
 ## 4. Jonckheere-Terpstra Trend Test
@@ -103,6 +117,10 @@ test = JonckheereTerpstraTest(gd, :response_score)
 p_val = pvalue(test)
 z_stat = test.Z
 ```
+
+Tie-correction moments are evaluated with exact integer/rational arithmetic
+before floating-point conversion. The final p-value is still a normal
+approximation, not a small-sample permutation-exact p-value.
 
 ---
 
@@ -130,3 +148,10 @@ test = LinearByLinearTest(tbl; row_scores=:midrank, col_scores=:equidistant)
 LinearByLinearTest(df, :ordered_row, :ordered_col)
 ```
 
+The correlation interval uses a multinomial delta-method variance followed by
+a Fisher transformation; it does not assume bivariate normal data. Estimated
+midrank-score derivatives are included. This is an asymptotic interval for
+independent multinomial observations, not fixed-margin or clustered sampling.
+Perfect correlation, zero estimated variance, and sample sizes at most three
+do not yield an interval. See [v0.4.0 validation](v0.4.0.md) for formulas and
+coverage experiments.

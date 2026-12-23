@@ -1,6 +1,6 @@
 # This file is machine-generated - editing it directly is not advised
 
-julia_version = "1.12.4"
+julia_version = "1.12.5"
 manifest_format = "2.0"
 project_hash = "0d92526f042fb8f1b12077dcbe4c095b05bcf47c"
 
@@ -162,7 +162,7 @@ version = "0.11.6"
 deps = ["Distributions", "HypothesisTests", "LinearAlgebra", "PrettyTables", "Printf", "Random", "Reexport", "Rmath", "SpecialFunctions", "Statistics", "StatsAPI", "StatsBase"]
 path = "."
 uuid = "ddd859b9-8813-4e20-ab59-a7b08a106634"
-version = "0.3.0"
+version = "0.4.0"
 
     [deps.HypothesisTestsExtra.extensions]
     HypothesisTestsExtraDataFramesExt = ["DataFrames", "CategoricalArrays"]

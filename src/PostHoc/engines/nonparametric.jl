@@ -13,7 +13,7 @@ function _run_dunn(d::KWStatData, adjustment::Symbol)
         adj_alpha = d.alpha / num_tests
         note_str = "Bonferroni"
     elseif adjustment == :sidak
-        adj_alpha = 1.0 - (1.0 - d.alpha)^(1/num_tests)
+        adj_alpha = -expm1(log1p(-d.alpha) / num_tests)
         note_str = "Sidak"
     end
     
@@ -30,7 +30,7 @@ function _run_dunn(d::KWStatData, adjustment::Symbol)
         if adjustment == :bonferroni
             final_pval = min(1.0, raw_pval * num_tests)
         elseif adjustment == :sidak
-            final_pval = 1.0 - (1.0 - raw_pval)^num_tests
+            final_pval = -expm1(num_tests * log1p(-raw_pval))
         end
         
         margin = crit * se
@@ -53,7 +53,7 @@ function _run_nemenyi(d::KWStatData)
         diff = d.mean_ranks[i] - d.mean_ranks[j]
         se = sqrt(base_variance * (1/d.ns[i] + 1/d.ns[j]))
         stat = abs(diff) / se 
-        pval = 1.0 - Rmath.ptukey(stat * sqrt(2), k, Inf, 1)
+        pval = Rmath.ptukey(stat * sqrt(2), k, Inf, 1, false)
         margin = crit_val_scaled * se
         push!(comparisons, PostHocComparison(
             i, j, diff, se, stat, crit_val_scaled, pval, 

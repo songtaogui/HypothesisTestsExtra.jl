@@ -32,8 +32,9 @@ function CochranArmitageTest(gd::GroupedDataFrame, data_col::Symbol; kwargs...)
     _assert_requirement(_is_ordered(parent_df[!, g_cols[1]]), "Cochran-Armitage requires ordered groups.")
 
     tbl, _, _ = _pivot_freq_table(gd, data_col, nothing)
-    success = Vector{Int}(tbl[2, :])
-    total = Vector{Int}(sum(tbl, dims=1)[:])
+    _assert_requirement(size(tbl, 2) == 2, "Remove unused outcome levels before testing.")
+    success = Vector{Int}(tbl[:, 2])
+    total = Vector{Int}(sum(tbl, dims=2)[:])
     return CochranArmitageTest(success, total; kwargs...)
 end
 
@@ -50,8 +51,9 @@ function CochranArmitageTest(gd::GroupedDataFrame, data_col::Symbol, freq_col::S
     _assert_requirement(_is_ordered(parent_df[!, g_cols[1]]), "Cochran-Armitage requires ordered groups.")
 
     tbl, _, _ = _pivot_freq_table(gd, data_col, freq_col)
-    success = Vector{Int}(tbl[2, :])
-    total = Vector{Int}(sum(tbl, dims=1)[:])
+    _assert_requirement(size(tbl, 2) == 2, "Remove unused outcome levels before testing.")
+    success = Vector{Int}(tbl[:, 2])
+    total = Vector{Int}(sum(tbl, dims=2)[:])
     return CochranArmitageTest(success, total; kwargs...)
 end
 

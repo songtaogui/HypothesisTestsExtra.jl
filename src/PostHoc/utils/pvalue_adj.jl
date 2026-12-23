@@ -34,6 +34,8 @@ end
     adjust_pvalues(pvals::Vector{Float64}, method::Symbol)
 
 Adjust a vector of p-values for multiple comparisons to control the family-wise error rate or false discovery rate.
+NaN entries remain NaN, but still count toward the original family size.
+Finite entries must lie in [0, 1].
 
 # Arguments
 - `pvals`: A vector of raw p-values.
@@ -43,6 +45,10 @@ Adjust a vector of p-values for multiple comparisons to control the family-wise 
     - `:none`: Returns p-values unchanged.
 """
 function adjust_pvalues(pvals::Vector{Float64}, method::Symbol)
+    method in (:none, :bonferroni, :bh, :fdr) ||
+        throw(ArgumentError("unknown adjustment method: $method"))
+    all(value -> isnan(value) || (isfinite(value) && 0 <= value <= 1), pvals) ||
+        throw(ArgumentError("p-values must be in [0, 1] or NaN"))
     n = length(pvals)
     if n <= 1
         return pvals
@@ -53,17 +59,15 @@ function adjust_pvalues(pvals::Vector{Float64}, method::Symbol)
     if method == :bonferroni
         adj_p .= min.(1.0, pvals .* n)
     elseif method == :bh || method == :fdr
-        perm = sortperm(pvals)
-        inv_perm = sortperm(perm)
-        sorted_p = pvals[perm]
-
+        valid_indices = findall(!isnan, pvals)
+        perm = valid_indices[sortperm(pvals[valid_indices])]
         cummin_val = 1.0
-        for i in n:-1:1
-            val = sorted_p[i] * (n / i)
-            cummin_val = min(cummin_val, val)
-            sorted_p[i] = min(1.0, cummin_val)
+        for rank_index in length(perm):-1:1
+            original_index = perm[rank_index]
+            value = pvals[original_index] * (n / rank_index)
+            cummin_val = min(cummin_val, value)
+            adj_p[original_index] = min(1.0, cummin_val)
         end
-        adj_p = sorted_p[inv_perm]
     elseif method == :none
         return pvals
     else
