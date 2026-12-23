@@ -79,14 +79,18 @@ Supports raw data (two columns) or aggregated frequency data (three columns).
 HypothesisTests.ChisqTest(::DataFrame, ::Symbol, ::Symbol)
 HypothesisTests.ChisqTest(::DataFrame, ::Symbol, ::Symbol, ::Symbol)
 HypothesisTests.ChisqTest(::GroupedDataFrame, ::Symbol)
+HypothesisTests.ChisqTest(::GroupedDataFrame, ::Symbol, ::Symbol)
 
+HypothesisTests.FisherExactTest(::AbstractMatrix{<:Integer})
 HypothesisTests.FisherExactTest(::DataFrame, ::Symbol, ::Symbol)
 HypothesisTests.FisherExactTest(::DataFrame, ::Symbol, ::Symbol, ::Symbol)
 HypothesisTests.FisherExactTest(::GroupedDataFrame, ::Symbol)
+HypothesisTests.FisherExactTest(::GroupedDataFrame, ::Symbol, ::Symbol)
 
 HypothesisTests.PowerDivergenceTest(::DataFrame, ::Symbol, ::Symbol)
 HypothesisTests.PowerDivergenceTest(::DataFrame, ::Symbol, ::Symbol, ::Symbol)
 HypothesisTests.PowerDivergenceTest(::GroupedDataFrame, ::Symbol)
+HypothesisTests.PowerDivergenceTest(::GroupedDataFrame, ::Symbol, ::Symbol)
 
 FisherExactTestRxC(::DataFrame, ::Symbol, ::Symbol)
 FisherExactTestRxC(::DataFrame, ::Symbol, ::Symbol, ::Symbol)
@@ -126,8 +130,8 @@ HypothesisTests.EqualVarianceTTest(::GroupedDataFrame, ::Symbol)
 HypothesisTests.UnequalVarianceTTest(::DataFrame, ::Symbol, ::Symbol)
 HypothesisTests.UnequalVarianceTTest(::GroupedDataFrame, ::Symbol)
 
-HypothesisTests.SignTest(::DataFrame, ::Symbol, ::Symbol, ::Real)
-HypothesisTests.SignTest(::GroupedDataFrame, ::Symbol, ::Real)
+HypothesisTests.SignTest(::DataFrame, ::Symbol, ::Symbol, ::Real=0)
+HypothesisTests.SignTest(::GroupedDataFrame, ::Symbol, ::Real=0)
 
 HypothesisTests.SignedRankTest(::DataFrame, ::Symbol, ::Symbol)
 HypothesisTests.SignedRankTest(::GroupedDataFrame, ::Symbol)
@@ -162,9 +166,9 @@ LinearByLinearTest(::GroupedDataFrame, ::Symbol)
 Tests for a single sample column in a `DataFrame`. Invalid values (`missing`, `nothing`, `NaN`) are removed before testing.
 
 ```@docs
-HypothesisTests.OneSampleTTest(::DataFrame, ::Symbol, ::Real)
-HypothesisTests.OneSampleZTest(::DataFrame, ::Symbol, ::Real)
-HypothesisTests.SignTest(::DataFrame, ::Symbol, ::Real)
+HypothesisTests.OneSampleTTest(::DataFrame, ::Symbol, ::Real=0)
+HypothesisTests.OneSampleZTest(::DataFrame, ::Symbol, ::Real=0)
+HypothesisTests.SignTest(::DataFrame, ::Symbol, ::Real=0)
 HypothesisTests.SignedRankTest(::DataFrame, ::Symbol)
-HypothesisTests.BinomialTest(::DataFrame, ::Symbol, ::Real)
+HypothesisTests.BinomialTest(::DataFrame, ::Symbol, ::Real=0.5)
 ```

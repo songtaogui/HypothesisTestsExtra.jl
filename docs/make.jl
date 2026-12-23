@@ -4,6 +4,9 @@ using HypothesisTestsExtra
 using DataFrames
 using CategoricalArrays
 
+dataframes_extension = Base.get_extension(HypothesisTestsExtra, :HypothesisTestsExtraDataFramesExt)
+isnothing(dataframes_extension) && error("The DataFrames extension must be loaded to build its API documentation.")
+
 html_validation = get(ENV, "HTE_DOCS_HTML", "false") == "true"
 documentation_format = html_validation ? Documenter.HTML(prettyurls=false) :
     DocumenterVitepress.MarkdownVitepress(
@@ -14,7 +17,7 @@ documentation_format = html_validation ? Documenter.HTML(prettyurls=false) :
 
 makedocs(
     sitename = "HypothesisTestsExtra.jl",
-    modules  = [HypothesisTestsExtra, Base.get_extension(HypothesisTestsExtra, :HypothesisTestsExtraDataFramesExt)],
+    modules  = [HypothesisTestsExtra, dataframes_extension],
     build = get(ENV, "HTE_DOCS_BUILD", joinpath(@__DIR__, "build")),
     format = documentation_format,
     pages = [
@@ -28,7 +31,8 @@ makedocs(
         ],
         "API Reference" => "lib/public.md"
     ],
-    warnonly=true,
+    checkdocs=:exports,
+    warnonly=false,
 )
 
 if !html_validation && get(ENV, "HTE_DOCS_DEPLOY", "false") == "true"
